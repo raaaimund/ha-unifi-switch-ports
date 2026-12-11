@@ -60,7 +60,8 @@ more sites. A rejected API key starts a re-authentication. URL, key and certific
 check can be changed later with **Reconfigure**.
 
 The controller is polled every 30 seconds, about as often as UniFi refreshes its port
-statistics.
+statistics. A request that fails with an empty or truncated response, a dropped
+connection or a gateway error (502–504) is retried up to twice before the update fails.
 
 ## The card
 
