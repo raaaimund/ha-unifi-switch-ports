@@ -7,6 +7,7 @@
 //   entry_id: <config entry>   # optional, defaults to the first UniFi Switch Ports entry
 //   show_offline: true         # optional, show switches that are offline
 //   show_legend: true          # optional
+//   port_label: neighbour      # optional: neighbour | name | auto
 
 const SPEEDS = [
   [10000, 's10g', '#8f3bb8', '10G+'],
@@ -19,6 +20,10 @@ const SPEEDS = [
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const isSfp = (p) => /SFP/i.test(p.media || '');
+// UniFi's default port names, e.g. "Port 3" or "SFP+ 1" (SFP ports are counted
+// separately); anything else was set by the user.
+const DEFAULT_PORT_NAME = /^(Port|Q?SFP(\+|28|56)?) \d+$/;
+const hasCustomName = (p) => !!p.name && !DEFAULT_PORT_NAME.test(p.name);
 const speedLabel = (mbps) => (!mbps ? '' : mbps >= 1000 ? `${mbps / 1000}G` : `${mbps}M`);
 const speedClass = (mbps) => SPEEDS.find(([min]) => mbps >= min)[1];
 const bits = (bytesPerSec, space = ' ') => {
@@ -85,19 +90,37 @@ class UnifiSwitchPortsCard extends HTMLElement {
             { name: 'show_legend', selector: { boolean: {} } },
           ],
         },
+        {
+          name: 'port_label',
+          selector: {
+            select: {
+              mode: 'dropdown',
+              options: [
+                { value: 'neighbour', label: 'Connected client or device' },
+                { value: 'name', label: 'Port name' },
+                { value: 'auto', label: 'Port name if renamed, else connected client or device' },
+              ],
+            },
+          },
+        },
       ],
       computeLabel: (schema) =>
-        ({ entry_id: 'UniFi site', show_offline: 'Show offline switches', show_legend: 'Show legend' })[schema.name],
+        ({
+          entry_id: 'UniFi site',
+          show_offline: 'Show offline switches',
+          show_legend: 'Show legend',
+          port_label: 'Port label',
+        })[schema.name],
     };
   }
 
   static getStubConfig() {
-    return { show_offline: true, show_legend: true };
+    return { show_offline: true, show_legend: true, port_label: 'neighbour' };
   }
 
   setConfig(config) {
     const entryChanged = this._config?.entry_id !== config.entry_id;
-    this._config = { show_offline: true, show_legend: true, ...config };
+    this._config = { show_offline: true, show_legend: true, port_label: 'neighbour', ...config };
     if (!this.shadowRoot) {
       this.attachShadow({ mode: 'open' }).innerHTML = `<style>${STYLE}</style><ha-card><div class="usp"></div></ha-card>`;
     }
@@ -187,7 +210,9 @@ class UnifiSwitchPortsCard extends HTMLElement {
       p.sfp_module ? `SFP: ${p.sfp_module}` : isSfp(p) ? 'SFP: empty' : '',
       ...nb.map((n) => `→ ${n.name}${n.detail ? ` (${n.detail})` : ''}`),
     ].filter(Boolean).join('\n');
-    const label = nb.length ? nb[0].name + (nb.length > 1 ? ` +${nb.length - 1}` : '') : '';
+    const mode = this._config.port_label;
+    const named = mode === 'name' || (mode === 'auto' && hasCustomName(p));
+    const label = named ? p.name : nb.length ? nb[0].name + (nb.length > 1 ? ` +${nb.length - 1}` : '') : '';
     return (
       `<div class="usp-port ${isSfp(p) ? 'usp-sfp' : 'usp-rj45'} ${state}" title="${esc(tip)}">` +
       `<div class="usp-jack"><span class="usp-num">${idx}</span>` +
@@ -195,7 +220,7 @@ class UnifiSwitchPortsCard extends HTMLElement {
       (p.uplink ? '<span class="usp-upl">▲</span>' : '') +
       `</div>` +
       `<div class="usp-speed">${up ? speedLabel(speed) : !sw.online ? '' : !p.enabled ? 'off' : '–'}</div>` +
-      `<div class="usp-client${nb[0]?.device ? ' usp-dev-nb' : ''}">${esc(label) || '&nbsp;'}</div>` +
+      `<div class="usp-client${!named && nb[0]?.device ? ' usp-dev-nb' : ''}">${esc(label) || '&nbsp;'}</div>` +
       `<div class="usp-rate">${up ? `↓${bits(p.tx_rate, '')}<br>↑${bits(p.rx_rate, '')}` : '&nbsp;<br>&nbsp;'}</div>` +
       `<div class="usp-bar"><i style="width:${(util * 100).toFixed(1)}%"></i></div>` +
       `</div>`

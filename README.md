@@ -84,6 +84,7 @@ type: custom:unifi-switch-ports-card
 | `entry_id` | first entry | The UniFi site (config entry) to show; the card editor offers a picker |
 | `show_offline` | `true` | Also show switches that are offline (card editor: *Show offline switches*) |
 | `show_legend` | `true` | Show the colour legend below the switches |
+| `port_label` | `neighbour` | What to show below each port: `neighbour` (the connected client or UniFi device), `name` (the port name set in UniFi) or `auto` (the port name if it was renamed, otherwise the neighbour) |
 
 The card takes the full width in sections views. Its data comes over a websocket
 subscription (`unifi_switch_ports/subscribe`) rather than entity attributes, so the
